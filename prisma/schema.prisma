@@ -1,0 +1,229 @@
+// Prisma schema for Habit Tracker App
+// MySQL database
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== CATEGORIES ====================
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String
+  color       String   @default("#6366f1")
+  icon        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  habits      Habit[]
+  tasks       Task[]
+
+  @@map("categories")
+}
+
+// ==================== HABITS ====================
+
+model Habit {
+  id          String   @id @default(uuid())
+  name        String
+  description String?  @db.Text
+  maxPoints   Int      @default(1)
+  categoryId  String?
+  isActive    Boolean  @default(true)
+  reminderTime String? // HH:mm format
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  logs        HabitLog[]
+  notes       HabitNote[]
+
+  @@map("habits")
+}
+
+model HabitLog {
+  id          String   @id @default(uuid())
+  habitId     String
+  date        DateTime @db.Date
+  pointsEarned Int     @default(0)
+  status      String   @default("pending") // pending, partial, completed, missed
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, date])
+  @@map("habit_logs")
+}
+
+model HabitNote {
+  id          String   @id @default(uuid())
+  habitId     String
+  date        DateTime @db.Date
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@map("habit_notes")
+}
+
+// ==================== TASKS ====================
+
+model Task {
+  id          String    @id @default(uuid())
+  title       String
+  description String?   @db.Text
+  categoryId  String?
+  priority    String    @default("medium") // low, medium, high, urgent
+  dueDate     DateTime?
+  dueTime     String?   // HH:mm format
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  reminderTime String?  // HH:mm format
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  notes       TaskNote[]
+
+  @@map("tasks")
+}
+
+model TaskNote {
+  id          String   @id @default(uuid())
+  taskId      String
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_notes")
+}
+
+// ==================== GYM & WORKOUTS ====================
+
+model GymSchedule {
+  id          String   @id @default(uuid())
+  dayOfWeek   Int      // 0-6 (Sunday-Saturday)
+  isRestDay   Boolean  @default(false)
+  workoutType String?  // e.g., "Push", "Pull", "Legs", etc.
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([dayOfWeek])
+  @@map("gym_schedules")
+}
+
+model WorkoutSession {
+  id          String   @id @default(uuid())
+  date        DateTime @db.Date
+  status      String   @default("pending") // pending, completed, missed
+  missedReason String? @db.Text
+  notes       String?  @db.Text
+  totalWeight Float?   // Total weight lifted in session
+  duration    Int?     // Duration in minutes
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  exercises   WorkoutExercise[]
+
+  @@unique([date])
+  @@map("workout_sessions")
+}
+
+model Exercise {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  muscleGroup String?  // e.g., "Chest", "Back", "Legs", etc.
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workoutExercises WorkoutExercise[]
+
+  @@map("exercises")
+}
+
+model WorkoutExercise {
+  id          String   @id @default(uuid())
+  sessionId   String
+  exerciseId  String
+  order       Int      @default(0)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  session     WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise    Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  sets        ExerciseSet[]
+
+  @@map("workout_exercises")
+}
+
+model ExerciseSet {
+  id                String   @id @default(uuid())
+  workoutExerciseId String
+  setNumber         Int
+  weight            Float?   // in kg or lbs based on user preference
+  reps              Int?
+  isWarmup          Boolean  @default(false)
+  isDropset         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  workoutExercise   WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+
+  @@map("exercise_sets")
+}
+
+// ==================== JOURNAL / NOTES ====================
+
+model JournalEntry {
+  id          String   @id @default(uuid())
+  date        DateTime @db.Date
+  content     String   @db.Text
+  mood        String?  // e.g., "great", "good", "okay", "bad"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([date])
+  @@map("journal_entries")
+}
+
+// ==================== REMINDERS ====================
+
+model Reminder {
+  id          String   @id @default(uuid())
+  title       String
+  type        String   // habit, task, workout, custom
+  referenceId String?  // ID of the related habit/task/workout
+  time        String   // HH:mm format
+  days        String   // JSON array of days [0,1,2,3,4,5,6]
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("reminders")
+}
+
+// ==================== APP SETTINGS ====================
+
+model AppSettings {
+  id              String   @id @default(uuid())
+  weightUnit      String   @default("kg") // kg or lbs
+  theme           String   @default("system") // light, dark, system
+  weekStartsOn    Int      @default(1) // 0-6 (Sunday-Saturday)
+  notificationsEnabled Boolean @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("app_settings")
+}
